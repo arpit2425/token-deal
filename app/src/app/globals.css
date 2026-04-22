@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #07090d;
+  color: #e6e8ee;
+}
+
+@import url("@solana/wallet-adapter-react-ui/styles.css");

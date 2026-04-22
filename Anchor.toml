@@ -13,7 +13,7 @@ token_deal_escrow = "GLbB9MWbeiVQn6hVkQB9ekh4aWUv3ULLcuB6weS9zxqB"
 token_deal_escrow = "GLbB9MWbeiVQn6hVkQB9ekh4aWUv3ULLcuB6weS9zxqB"
 
 [provider]
-cluster = "devnet"
+cluster = "localnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]

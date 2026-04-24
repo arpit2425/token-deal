@@ -5,14 +5,16 @@ import { ACCOUNT_DISCRIMINATOR } from "./discriminators";
 export type Offer = {
   publicKey: PublicKey;
   id: BN;
-  maker: PublicKey;
   tokenMintA: PublicKey;
   tokenMintB: PublicKey;
-  tokenBWantedAmount: BN;
+  maker: PublicKey;
   bump: number;
+  offerAmount: BN;
+  tokenBWantedAmount: BN;
+  offerClosed: boolean;
 };
 
-export const OFFER_SIZE = 8 + 8 + 32 + 32 + 32 + 8 + 1;
+export const OFFER_SIZE = 8 + 8 + 32 + 32 + 32 + 1 + 8 + 8 + 1;
 
 export function decodeOffer(publicKey: PublicKey, data: Buffer): Offer | null {
   if (data.length < OFFER_SIZE) return null;
@@ -21,15 +23,29 @@ export function decodeOffer(publicKey: PublicKey, data: Buffer): Offer | null {
   let o = 8;
   const id = new BN(data.subarray(o, o + 8), "le");
   o += 8;
-  const maker = new PublicKey(data.subarray(o, o + 32));
-  o += 32;
   const tokenMintA = new PublicKey(data.subarray(o, o + 32));
   o += 32;
   const tokenMintB = new PublicKey(data.subarray(o, o + 32));
   o += 32;
+  const maker = new PublicKey(data.subarray(o, o + 32));
+  o += 32;
+  const bump = data[o];
+  o += 1;
+  const offerAmount = new BN(data.subarray(o, o + 8), "le");
+  o += 8;
   const tokenBWantedAmount = new BN(data.subarray(o, o + 8), "le");
   o += 8;
-  const bump = data[o];
+  const offerClosed = data[o] !== 0;
 
-  return { publicKey, id, maker, tokenMintA, tokenMintB, tokenBWantedAmount, bump };
+  return {
+    publicKey,
+    id,
+    tokenMintA,
+    tokenMintB,
+    maker,
+    bump,
+    offerAmount,
+    tokenBWantedAmount,
+    offerClosed,
+  };
 }

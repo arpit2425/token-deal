@@ -1,11 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import BN from "bn.js";
-import { buildMakeOfferIx } from "@/lib/program";
-import { sendIx } from "@/lib/tx";
+import { makeOffer } from "@/services/makeOffer";
 
 export function MakeOfferForm({ onDone }: { onDone: () => void }) {
   const { connection } = useConnection();
@@ -29,22 +26,19 @@ export function MakeOfferForm({ onDone }: { onDone: () => void }) {
     setError(null);
     setStatus(null);
     try {
-      const mintA = new PublicKey(tokenMintA);
-      const mintB = new PublicKey(tokenMintB);
-      const offered = new BN(offeredAmount);
-      const wanted = new BN(wantedAmount);
-      const id = new BN(Date.now());
-
-      const ix = buildMakeOfferIx({
-        maker: wallet.publicKey,
-        tokenMintA: mintA,
-        tokenMintB: mintB,
-        id,
-        tokenAOfferedAmount: offered,
-        tokenBWantedAmount: wanted,
+      const { signature } = await makeOffer(connection, wallet, {
+        tokenMintA,
+        tokenMintB,
+        offeredAmount,
+        wantedAmount,
       });
-      const sig = await sendIx(connection, wallet, [ix]);
-      setStatus(`Offer created: ${sig}`);
+      setStatus(`Offer created: ${signature}`);
+      console.log("payload",{
+        tokenMintA,
+        tokenMintB,
+        offeredAmount,
+        wantedAmount,
+      })
       setTokenMintA("");
       setTokenMintB("");
       setOfferedAmount("");
@@ -72,8 +66,8 @@ export function MakeOfferForm({ onDone }: { onDone: () => void }) {
           label="Amount of Token A to deposit"
           value={offeredAmount}
           onChange={setOfferedAmount}
-          placeholder="Raw units (e.g. 1000000 for 1 token @ 6 decimals)"
-          inputMode="numeric"
+          placeholder="e.g. 1.5"
+          inputMode="decimal"
         />
         <Field
           label="Token B mint (you want)"
@@ -85,8 +79,8 @@ export function MakeOfferForm({ onDone }: { onDone: () => void }) {
           label="Amount of Token B wanted"
           value={wantedAmount}
           onChange={setWantedAmount}
-          placeholder="Raw units"
-          inputMode="numeric"
+          placeholder="e.g. 10"
+          inputMode="decimal"
         />
       </div>
 
@@ -115,7 +109,7 @@ function Field({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  inputMode?: "numeric" | "text";
+  inputMode?: "numeric" | "text" | "decimal";
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">

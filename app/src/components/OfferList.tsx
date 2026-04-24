@@ -15,6 +15,7 @@ export function OfferList({
   onChanged: () => void;
 }) {
   if (loading) return <p className="text-sm text-neutral-400">Loading offers…</p>;
+  console.log("offers",offers)
   if (offers.length === 0)
     return <p className="text-sm text-neutral-400">No open offers.</p>;
 

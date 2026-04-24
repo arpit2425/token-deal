@@ -14,41 +14,44 @@ pub struct TakeOffer<'info> {
     pub maker: SystemAccount<'info>,
 
     pub token_mint_a: Box<InterfaceAccount<'info, Mint>>,
-
     pub token_mint_b: Box<InterfaceAccount<'info, Mint>>,
+
     #[account(
-    init_if_needed,
-    payer = taker,
-    token::token_program=token_program,
-    token::authority=taker,
-    token::mint = token_mint_a
-)]
+        init_if_needed,
+        payer = taker,
+        associated_token::mint = token_mint_a,
+        associated_token::authority = taker,
+        associated_token::token_program = token_program,
+    )]
     pub taker_ata: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(
-    init_if_needed,
-    payer = taker,
-    token::token_program=token_program,
-    token::authority=taker,
-    token::mint = token_mint_b
-)]
-    pub taker_ata_b: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(
-    init_if_needed,
-    payer = maker,
-    token::token_program=token_program,
-    token::authority=taker,
-    token::mint = token_mint_b
-)]
-    pub maker_ata: Box<InterfaceAccount<'info, TokenAccount>>,
+
     #[account(
         mut,
-        close=maker,
+        associated_token::mint = token_mint_b,
+        associated_token::authority = taker,
+        associated_token::token_program = token_program,
+    )]
+    pub taker_ata_b: Box<InterfaceAccount<'info, TokenAccount>>,
+
+    #[account(
+        init_if_needed,
+        payer = taker,
+        associated_token::mint = token_mint_b,
+        associated_token::authority = maker,
+        associated_token::token_program = token_program,
+    )]
+    pub maker_ata: Box<InterfaceAccount<'info, TokenAccount>>,
+
+    #[account(
+        mut,
+        close = maker,
         has_one = maker,
         has_one = token_mint_b,
         seeds = [b"offer", maker.key().as_ref(), offer.id.to_le_bytes().as_ref()],
         bump
     )]
     pub offer: Box<Account<'info, Offer>>,
+
     #[account(
         mut,
         associated_token::mint = token_mint_a,

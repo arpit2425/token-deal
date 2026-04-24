@@ -57,6 +57,29 @@ describe("token-deal-escrow", () => {
   const deriveVault = (offer: PublicKey) =>
     getAssociatedTokenAddressSync(mintA, offer, true, TOKEN_2022_PROGRAM_ID);
 
+  const readBalance = async (address: PublicKey) => {
+    try {
+      const bal = await provider.connection.getTokenAccountBalance(address);
+      return bal.value.amount;
+    } catch {
+      return "(closed/missing)";
+    }
+  };
+
+  const logBalances = async (label: string) => {
+    const [makerA, takerA, takerB, takerBalanceInMakerAta] = await Promise.all([
+      readBalance(makerAtaA),
+      readBalance(takerAtaAKp.publicKey),
+      readBalance(takerAtaBKp.publicKey),
+      readBalance(makerAtaKp.publicKey),
+    ]);
+    console.log(`\n  [balances after ${label}]`);
+    console.log(`    maker  mintA: ${makerA}`);
+    console.log(`    taker  mintA: ${takerA}`);
+    console.log(`    taker  mintB: ${takerB}`);
+    console.log(`    makerAta mintB (owned by taker): ${takerBalanceInMakerAta}`);
+  };
+
   before("fund accounts, mints, token accounts", async () => {
     const fundTx = new Transaction().add(
       SystemProgram.transfer({
@@ -194,6 +217,9 @@ describe("token-deal-escrow", () => {
     assert.equal(offer.tokenMintB.toBase58(), mintB.toBase58());
     assert.equal(offer.offerAmount.toString(), OFFER_AMOUNT.toString());
     assert.equal(offer.askAmount.toString(), ASK_AMOUNT.toString());
+
+    console.log(`    vault  mintA: ${await readBalance(vault)}`);
+    await logBalances("make_offer");
   });
 
   it("take_offer: taker pays tokenB, receives tokenA, offer closes", async () => {
@@ -242,6 +268,9 @@ describe("token-deal-escrow", () => {
 
     const offerInfo = await provider.connection.getAccountInfo(offerPda);
     assert.isNull(offerInfo, "offer PDA should be closed after take_offer");
+
+    console.log(`    vault  mintA: ${await readBalance(vault)}`);
+    await logBalances("take_offer");
   });
 
   it("refund: maker cancels an offer and recovers tokenA", async () => {
@@ -287,5 +316,8 @@ describe("token-deal-escrow", () => {
       ).toString(),
       OFFER_AMOUNT.toString(),
     );
+
+    console.log(`    vault  mintA: ${await readBalance(vault)}`);
+    await logBalances("refund");
   });
 });

@@ -7,6 +7,7 @@ import {
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import BN from "bn.js";
@@ -19,6 +20,19 @@ export function deriveOfferPda(maker: PublicKey, id: BN): [PublicKey, number] {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("offer"), maker.toBuffer(), id.toArrayLike(Buffer, "le", 8)],
     PROGRAM_ID,
+  );
+}
+
+export async function resolveTokenProgram(
+  connection: Connection,
+  mint: PublicKey,
+): Promise<PublicKey> {
+  const info = await connection.getAccountInfo(mint);
+  if (!info) throw new Error(`Mint ${mint.toBase58()} not found on cluster`);
+  if (info.owner.equals(TOKEN_2022_PROGRAM_ID)) return TOKEN_2022_PROGRAM_ID;
+  if (info.owner.equals(TOKEN_PROGRAM_ID)) return TOKEN_PROGRAM_ID;
+  throw new Error(
+    `Mint ${mint.toBase58()} is owned by ${info.owner.toBase58()}, not a recognized token program`,
   );
 }
 
@@ -40,11 +54,30 @@ export function buildMakeOfferIx(args: {
   id: BN;
   tokenAOfferedAmount: BN;
   tokenBWantedAmount: BN;
+  tokenProgram: PublicKey;
 }): TransactionInstruction {
-  const { maker, tokenMintA, tokenMintB, id, tokenAOfferedAmount, tokenBWantedAmount } = args;
+  const {
+    maker,
+    tokenMintA,
+    tokenMintB,
+    id,
+    tokenAOfferedAmount,
+    tokenBWantedAmount,
+    tokenProgram,
+  } = args;
   const [offer] = deriveOfferPda(maker, id);
-  const makerAtaA = getAssociatedTokenAddressSync(tokenMintA, maker);
-  const vault = getAssociatedTokenAddressSync(tokenMintA, offer, true);
+  const makerAtaA = getAssociatedTokenAddressSync(
+    tokenMintA,
+    maker,
+    false,
+    tokenProgram,
+  );
+  const vault = getAssociatedTokenAddressSync(
+    tokenMintA,
+    offer,
+    true,
+    tokenProgram,
+  );
 
   const data = Buffer.concat([
     IX_DISCRIMINATOR.makeOffer,
@@ -62,23 +95,47 @@ export function buildMakeOfferIx(args: {
       { pubkey: offer, isSigner: false, isWritable: true },
       { pubkey: vault, isSigner: false, isWritable: true },
       { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: tokenProgram, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data,
   );
 }
 
-export function buildTakeOfferIx(args: { taker: PublicKey; offer: Offer }): TransactionInstruction {
-  const { taker, offer } = args;
+export function buildTakeOfferIx(args: {
+  taker: PublicKey;
+  offer: Offer;
+  tokenProgram: PublicKey;
+}): TransactionInstruction {
+  const { taker, offer, tokenProgram } = args;
   const { maker, tokenMintA, tokenMintB, publicKey: offerPda } = offer;
 
-  const vault = getAssociatedTokenAddressSync(tokenMintA, offerPda, true);
-  const takerAtaA = getAssociatedTokenAddressSync(tokenMintA, taker);
-  const takerAtaB = getAssociatedTokenAddressSync(tokenMintB, taker);
-  const makerAtaB = getAssociatedTokenAddressSync(tokenMintB, maker);
+  const vault = getAssociatedTokenAddressSync(
+    tokenMintA,
+    offerPda,
+    true,
+    tokenProgram,
+  );
+  const takerAtaA = getAssociatedTokenAddressSync(
+    tokenMintA,
+    taker,
+    false,
+    tokenProgram,
+  );
+  const takerAtaB = getAssociatedTokenAddressSync(
+    tokenMintB,
+    taker,
+    false,
+    tokenProgram,
+  );
+  const makerAtaB = getAssociatedTokenAddressSync(
+    tokenMintB,
+    maker,
+    false,
+    tokenProgram,
+  );
 
-  const data = Buffer.concat([IX_DISCRIMINATOR.takeOffer]);
+  const data = Buffer.concat([IX_DISCRIMINATOR.takeOffer, u64(offer.id)]);
 
   return ix(
     [
@@ -92,21 +149,35 @@ export function buildTakeOfferIx(args: { taker: PublicKey; offer: Offer }): Tran
       { pubkey: offerPda, isSigner: false, isWritable: true },
       { pubkey: vault, isSigner: false, isWritable: true },
       { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: tokenProgram, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data,
   );
 }
 
-export function buildRefundOfferIx(args: { maker: PublicKey; offer: Offer }): TransactionInstruction {
-  const { maker, offer } = args;
+export function buildRefundOfferIx(args: {
+  maker: PublicKey;
+  offer: Offer;
+  tokenProgram: PublicKey;
+}): TransactionInstruction {
+  const { maker, offer, tokenProgram } = args;
   const { tokenMintA, publicKey: offerPda } = offer;
 
-  const makerAtaA = getAssociatedTokenAddressSync(tokenMintA, maker);
-  const vault = getAssociatedTokenAddressSync(tokenMintA, offerPda, true);
+  const makerAtaA = getAssociatedTokenAddressSync(
+    tokenMintA,
+    maker,
+    false,
+    tokenProgram,
+  );
+  const vault = getAssociatedTokenAddressSync(
+    tokenMintA,
+    offerPda,
+    true,
+    tokenProgram,
+  );
 
-  const data = Buffer.concat([IX_DISCRIMINATOR.refundOffer]);
+  const data = Buffer.concat([IX_DISCRIMINATOR.refundOffer, u64(offer.id)]);
 
   return ix(
     [
@@ -115,8 +186,7 @@ export function buildRefundOfferIx(args: { maker: PublicKey; offer: Offer }): Tr
       { pubkey: makerAtaA, isSigner: false, isWritable: true },
       { pubkey: offerPda, isSigner: false, isWritable: true },
       { pubkey: vault, isSigner: false, isWritable: true },
-      { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
-      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: tokenProgram, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
     data,
@@ -133,9 +203,10 @@ export async function fetchAllOffers(connection: Connection): Promise<Offer[]> {
         },
       },
     ],
-  });
+  }); 
 
   const offers: Offer[] = [];
+  console.log("offer raw",accounts) 
   for (const { pubkey, account } of accounts) {
     const decoded = decodeOffer(pubkey, account.data as Buffer);
     if (decoded) offers.push(decoded);

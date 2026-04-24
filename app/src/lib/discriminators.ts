@@ -1,16 +1,9 @@
-import { utils } from "@coral-xyz/anchor";
-
-function disc(namespace: "global" | "account", name: string): Buffer {
-  const hex = utils.sha256.hash(`${namespace}:${name}`);
-  return Buffer.from(hex, "hex").subarray(0, 8);
-}
-
 export const IX_DISCRIMINATOR = {
-  makeOffer: disc("global", "make_offer"),
-  takeOffer: disc("global", "take_offer"),
-  refundOffer: disc("global", "refund_offer"),
+  makeOffer: Buffer.from([214, 98, 97, 35, 59, 12, 44, 178]),
+  takeOffer: Buffer.from([128, 156, 242, 207, 237, 192, 103, 240]),
+  refundOffer: Buffer.from([2, 96, 183, 251, 63, 208, 46, 46]),
 };
 
 export const ACCOUNT_DISCRIMINATOR = {
-  Offer: disc("account", "Offer"),
+  Offer: Buffer.from([215, 88, 60, 71, 170, 162, 73, 229]),
 };

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { Offer } from "@/lib/offer";
-import { buildRefundOfferIx, buildTakeOfferIx } from "@/lib/program";
+import { buildRefundOfferIx, buildTakeOfferIx, resolveTokenProgram } from "@/lib/program";
 import { sendIx, shortKey } from "@/lib/tx";
 import { isDemoOffer, DEMO_MAKER_SELF } from "@/lib/demo";
+import { formatAmount, getMintDecimals } from "@/lib/amount";
 
 export function OfferCard({ offer, onChanged }: { offer: Offer; onChanged: () => void }) {
   const { connection } = useConnection();
@@ -19,6 +20,40 @@ export function OfferCard({ offer, onChanged }: { offer: Offer; onChanged: () =>
     ? offer.maker.equals(DEMO_MAKER_SELF)
     : wallet.publicKey?.equals(offer.maker) ?? false;
 
+  const [decimalsA, setDecimalsA] = useState<number | null>(null);
+  const [decimalsB, setDecimalsB] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (demo) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [a, b] = await Promise.all([
+          getMintDecimals(connection, offer.tokenMintA),
+          getMintDecimals(connection, offer.tokenMintB),
+        ]);
+        if (!cancelled) {
+          setDecimalsA(a);
+          setDecimalsB(b);
+        }
+      } catch {
+        // leave decimals as null; UI falls back to raw units
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [connection, demo, offer.tokenMintA, offer.tokenMintB]);
+
+  const offeredDisplay =
+    decimalsA !== null
+      ? formatAmount(offer.offerAmount, decimalsA)
+      : `${offer.offerAmount.toString()} (raw)`;
+  const wantedDisplay =
+    decimalsB !== null
+      ? formatAmount(offer.tokenBWantedAmount, decimalsB)
+      : `${offer.tokenBWantedAmount.toString()} (raw)`;
+
   async function take() {
     if (demo) {
       setMessage("Demo offer — deploy the program to transact.");
@@ -29,7 +64,8 @@ export function OfferCard({ offer, onChanged }: { offer: Offer; onChanged: () =>
     setError(null);
     setMessage(null);
     try {
-      const ix = buildTakeOfferIx({ taker: wallet.publicKey, offer });
+      const tokenProgram = await resolveTokenProgram(connection, offer.tokenMintA);
+      const ix = buildTakeOfferIx({ taker: wallet.publicKey, offer, tokenProgram });
       const sig = await sendIx(connection, wallet, [ix]);
       setMessage(`Accepted. Tx: ${sig}`);
       onChanged();
@@ -50,7 +86,8 @@ export function OfferCard({ offer, onChanged }: { offer: Offer; onChanged: () =>
     setError(null);
     setMessage(null);
     try {
-      const ix = buildRefundOfferIx({ maker: wallet.publicKey, offer });
+      const tokenProgram = await resolveTokenProgram(connection, offer.tokenMintA);
+      const ix = buildRefundOfferIx({ maker: wallet.publicKey, offer, tokenProgram });
       const sig = await sendIx(connection, wallet, [ix]);
       setMessage(`Refunded. Tx: ${sig}`);
       onChanged();
@@ -84,8 +121,9 @@ export function OfferCard({ offer, onChanged }: { offer: Offer; onChanged: () =>
 
       <Row label="Maker" value={shortKey(offer.maker.toBase58())} />
       <Row label="Token A (offered)" value={shortKey(offer.tokenMintA.toBase58())} />
+      <Row label="Token A amount offered" value={offeredDisplay} />
       <Row label="Token B (wanted)" value={shortKey(offer.tokenMintB.toBase58())} />
-      <Row label="Token B amount wanted" value={offer.tokenBWantedAmount.toString()} />
+      <Row label="Token B amount wanted" value={wantedDisplay} />
 
       <div className="flex gap-2 pt-2">
         {isMaker ? (

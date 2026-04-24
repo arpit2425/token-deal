@@ -17,7 +17,9 @@ export const DEMO_OFFERS: Offer[] = [
     maker: pk("demo-maker-alice-pubkey-xxxxxxxx"),
     tokenMintA: pk("usdc-demo-mint-pubkey-xxxxxxxxxx"),
     tokenMintB: pk("sol-demo-mint-pubkey-xxxxxxxxxxx"),
+    offerAmount: new BN("1000000000"),
     tokenBWantedAmount: new BN("500000000"),
+    offerClosed: false,
     bump: 255,
   },
   {
@@ -26,7 +28,9 @@ export const DEMO_OFFERS: Offer[] = [
     maker: DEMO_MAKER_SELF,
     tokenMintA: pk("bonk-demo-mint-pubkey-xxxxxxxxxx"),
     tokenMintB: pk("usdc-demo-mint-pubkey-xxxxxxxxxx"),
+    offerAmount: new BN("50000000"),
     tokenBWantedAmount: new BN("25000000"),
+    offerClosed: false,
     bump: 254,
   },
   {
@@ -35,7 +39,9 @@ export const DEMO_OFFERS: Offer[] = [
     maker: pk("demo-maker-carol-pubkey-xxxxxxxx"),
     tokenMintA: pk("jup-demo-mint-pubkey-xxxxxxxxxxx"),
     tokenMintB: pk("usdt-demo-mint-pubkey-xxxxxxxxx"),
+    offerAmount: new BN("2500000000"),
     tokenBWantedAmount: new BN("1250000000"),
+    offerClosed: false,
     bump: 253,
   },
   {
@@ -44,7 +50,9 @@ export const DEMO_OFFERS: Offer[] = [
     maker: pk("demo-maker-dave-pubkey-xxxxxxxxx"),
     tokenMintA: pk("wif-demo-mint-pubkey-xxxxxxxxxxx"),
     tokenMintB: pk("sol-demo-mint-pubkey-xxxxxxxxxxx"),
+    offerAmount: new BN("200000000"),
     tokenBWantedAmount: new BN("100000000"),
+    offerClosed: false,
     bump: 252,
   },
 ];

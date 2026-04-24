@@ -8,7 +8,7 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-token_deal_escrow = "FqD8gACrBHrnEPPXxakVbguPzYsmN74iBKu6jeTsKKri"
+token_deal_escrow = "3XpRX8FsYXnz9XG2mQwLFandEnDSpgd1CWqGuV9K35ES"
 
 [programs.localnet]
 token_deal_escrow = "2ZMCkmGqApqXEex8DT6SK47o3iL5Cey94zWse5yHxJGL"

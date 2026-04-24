@@ -4,15 +4,13 @@ pub mod errors;
 pub mod instructions;
 pub mod states;
 
-pub use states::make_offer::*;
+pub use states::*;
 
-declare_id!("GLbB9MWbeiVQn6hVkQB9ekh4aWUv3ULLcuB6weS9zxqB");
+declare_id!("FqD8gACrBHrnEPPXxakVbguPzYsmN74iBKu6jeTsKKri");
 
 #[program]
 pub mod token_deal_escrow {
     use super::*;
-    use crate::instructions::make_offer::handler;
-    use crate::states::make_offer::MakeOffer;
 
     pub fn make_offer(
         ctx: Context<MakeOffer>,
@@ -20,6 +18,13 @@ pub mod token_deal_escrow {
         token_a_offered_amount: u64,
         token_b_wanted_amount: u64,
     ) -> Result<()> {
-        handler(ctx, id, token_a_offered_amount, token_b_wanted_amount)
+        instructions::make_offer::handler(ctx, id, token_a_offered_amount, token_b_wanted_amount)
+    }
+
+    pub fn take_offer(ctx: Context<TakeOffer>, id: u64) -> Result<()> {
+        instructions::take_offer::handler(ctx, id)
+    }
+    pub fn refund(ctx: Context<RefundOffer>, id: u64) -> Result<()> {
+        instructions::refund::handler(ctx, id)
     }
 }

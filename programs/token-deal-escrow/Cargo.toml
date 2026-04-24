@@ -21,8 +21,8 @@ custom-panic = []
 
 
 [dependencies]
-anchor-lang = "1.0.1"
 anchor-spl = { version = "1.0.1", features = ["token_2022"] }
+anchor-lang = { version = "1.0.1", features = ["init-if-needed"] }
 
 
 [lints.rust.unexpected_cfgs]

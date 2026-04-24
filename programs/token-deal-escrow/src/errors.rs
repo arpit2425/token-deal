@@ -8,4 +8,6 @@ pub enum EscrowError {
     ZeroWantedAmount,
     #[msg("Offered mint and wanted mint must differ")]
     SameMint,
+    #[msg("Offered closed")]
+    OfferClosed,
 }

@@ -37,6 +37,7 @@ pub fn handler(
         offer_amount: token_a_offered_amount,
         ask_amount: token_b_wanted_amount,
         bump: ctx.bumps.offer,
+        offer_closed:false
     });
 
     Ok(())

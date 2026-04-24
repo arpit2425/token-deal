@@ -1,158 +1,291 @@
-import { Account } from './../node_modules/@solana/spl-token/lib/types/state/account.d';
-import { PublicKey } from '@solana/web3.js';
+import * as anchor from "@coral-xyz/anchor";
+import { Program } from "@coral-xyz/anchor";
+import {
+  Keypair,
+  PublicKey,
+  LAMPORTS_PER_SOL,
+  SystemProgram,
+  Transaction,
+} from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
-  getAssociatedTokenAddressSync,
-  getOrCreateAssociatedTokenAccount,
   TOKEN_2022_PROGRAM_ID,
   createMint,
-  mintTo
-} from "@solana/spl-token";import * as anchor from "@coral-xyz/anchor";
-import { Program, SystemProgram } from "@coral-xyz/anchor";
+  createAccount,
+  getOrCreateAssociatedTokenAccount,
+  getAssociatedTokenAddressSync,
+  mintTo,
+} from "@solana/spl-token";
+import { assert } from "chai";
 
 import { TokenDealEscrow } from "../target/types/token_deal_escrow";
 
 describe("token-deal-escrow", () => {
-  // Configure the client to use the local cluster.
- const provider = anchor.AnchorProvider.local("http://localhost:8899")
-  anchor.setProvider(provider)
+  const provider = anchor.AnchorProvider.env();
+  anchor.setProvider(provider);
   const program = anchor.workspace.tokenDealEscrow as Program<TokenDealEscrow>;
-  const id=2;
-  let mintA:PublicKey,mintB:PublicKey,ataA:Account,ataB;
-  it("setup + mint", async()=>{
-    const payer = provider.wallet as anchor.Wallet;
-      // --- 1. Create Mint A ---
-   mintA = await createMint(
-    provider.connection,
-    payer.payer,
-    payer.publicKey, // mint authority
-    null,            // freeze authority
-    6,               // decimals
-    undefined,
-    undefined,
-    TOKEN_2022_PROGRAM_ID
-  );
-        // --- 1. Create Mint A ---
-   mintB = await createMint(
-    provider.connection,
-    payer.payer,
-    payer.publicKey, // mint authority
-    null,            // freeze authority
-    6,               // decimals
-    undefined,
-    undefined,
-    TOKEN_2022_PROGRAM_ID
-  );
+  const payer = provider.wallet as anchor.Wallet;
 
-  console.log("Mint A:", mintA.toBase58());
-  console.log("Mint B:", mintB.toBase58());
+  const maker = Keypair.generate();
+  const taker = Keypair.generate();
 
-  // --- 3. Create ATA for Mint A ---
-   ataA = await getOrCreateAssociatedTokenAccount(
-    provider.connection,
-    payer.payer,
-    mintA,
-    payer.publicKey,
-    false,
-    undefined,
-    undefined,
-    TOKEN_2022_PROGRAM_ID,
-    ASSOCIATED_TOKEN_PROGRAM_ID
-  );
+  const runId = Date.now();
+  const MAKE_OFFER_ID = new anchor.BN(runId);
+  const REFUND_OFFER_ID = new anchor.BN(runId + 1);
+  const OFFER_AMOUNT = new anchor.BN(100);
+  const ASK_AMOUNT = new anchor.BN(10);
+  const FUND_AMOUNT = 1_000_000;
+  const SOL_PER_ACCOUNT = 0.5 * LAMPORTS_PER_SOL;
 
-  // --- 4. Create ATA for Mint B ---
- ataB = await getOrCreateAssociatedTokenAccount(
-    provider.connection,
-    payer.payer,
-    mintB,
-    payer.publicKey,
-    false,
-    undefined,
-    undefined,
-    TOKEN_2022_PROGRAM_ID,
-    ASSOCIATED_TOKEN_PROGRAM_ID
-  );
+  let mintA: PublicKey;
+  let mintB: PublicKey;
+  let makerAtaA: PublicKey;
+  let takerAtaAKp: Keypair;
+  let takerAtaBKp: Keypair;
+  let makerAtaKp: Keypair;
 
-  console.log("ATA A:", ataA.address.toBase58());
-  console.log("ATA B:", ataB.address.toBase58());
-    // --- 5. Mint Tokens ---
-  await mintTo(
-    provider.connection,
-    payer.payer,
-    mintA,
-    ataA.address,
-    payer.publicKey,
-    1_000_000_000, // 1000 tokens (6 decimals)
-    [],
-    undefined,
-    TOKEN_2022_PROGRAM_ID
-  );
-
-  await mintTo(
-    provider.connection,
-    payer.payer,
-    mintB,
-    ataB.address,
-    payer.publicKey,
-    1_000_000_000,
-    [],
-    undefined,
-    TOKEN_2022_PROGRAM_ID
-  );
-
-  console.log("Minted tokens to ATAs");
-
-  // OPTIONAL: store for reuse in next test
-  // (global as any).mintA = mintA;
-  // (global as any).mintB = mintB;
-
-
-  })
-  it("make offer ",async ()=>{
-     const creator = provider.wallet
-     const token_a_offered_amount=new anchor.BN(100);
-     const token_b_wanted_amount=new anchor.BN(10);
-    //  const mintA=new PublicKey("6qqnK22A5bSe87GG8HxpQBeBw4QcL5aJYusn4QZDrgKk");
-    //  const mintB=new PublicKey("CXk2AMBfi3TwaEL2468s6zP8xq9NxTXjp9gjMgzeUynM");
-      const [offerPda] = PublicKey.findProgramAddressSync(
+  const deriveOfferPda = (id: anchor.BN) =>
+    PublicKey.findProgramAddressSync(
       [
         Buffer.from("offer"),
-        creator.publicKey.toBuffer(),
-        new anchor.BN(id).toArrayLike(Buffer, "le", 8),
+        maker.publicKey.toBuffer(),
+        id.toArrayLike(Buffer, "le", 8),
       ],
-      program.programId
-    );
-    console.log("mintA",mintA as PublicKey)
-      console.log("offerPda",offerPda)
-     const vault = getAssociatedTokenAddressSync(
-      mintA as PublicKey,
-      offerPda,
-      true,
-      TOKEN_2022_PROGRAM_ID
-    );
-    //  const makerAta = getAssociatedTokenAddressSync(
-    //    mintA,
-    //     creator.publicKey,
-    //     false,
-    //     TOKEN_2022_PROGRAM_ID
-    //   );
-    //   console.log("makerAta",makerAta)
+      program.programId,
+    )[0];
 
-     const tx=await program.methods.makeOffer(new anchor.BN(id), new anchor.BN(100), new anchor.BN(10)).accounts({
-        maker:creator.publicKey,
+  const deriveVault = (offer: PublicKey) =>
+    getAssociatedTokenAddressSync(mintA, offer, true, TOKEN_2022_PROGRAM_ID);
+
+  before("fund accounts, mints, token accounts", async () => {
+    const fundTx = new Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: maker.publicKey,
+        lamports: SOL_PER_ACCOUNT,
+      }),
+      SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: taker.publicKey,
+        lamports: SOL_PER_ACCOUNT,
+      }),
+    );
+    await provider.sendAndConfirm(fundTx);
+
+    mintA = await createMint(
+      provider.connection,
+      payer.payer,
+      payer.publicKey,
+      null,
+      6,
+      undefined,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+    mintB = await createMint(
+      provider.connection,
+      payer.payer,
+      payer.publicKey,
+      null,
+      6,
+      undefined,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+
+    const makerAtaAAcc = await getOrCreateAssociatedTokenAccount(
+      provider.connection,
+      payer.payer,
+      mintA,
+      maker.publicKey,
+      false,
+      undefined,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+    makerAtaA = makerAtaAAcc.address;
+
+    await mintTo(
+      provider.connection,
+      payer.payer,
+      mintA,
+      makerAtaA,
+      payer.publicKey,
+      FUND_AMOUNT,
+      [],
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+
+    takerAtaAKp = Keypair.generate();
+    takerAtaBKp = Keypair.generate();
+    makerAtaKp = Keypair.generate();
+
+    await createAccount(
+      provider.connection,
+      payer.payer,
+      mintA,
+      taker.publicKey,
+      takerAtaAKp,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+    await createAccount(
+      provider.connection,
+      payer.payer,
+      mintB,
+      taker.publicKey,
+      takerAtaBKp,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+    await createAccount(
+      provider.connection,
+      payer.payer,
+      mintB,
+      taker.publicKey,
+      makerAtaKp,
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+
+    await mintTo(
+      provider.connection,
+      payer.payer,
+      mintB,
+      takerAtaBKp.publicKey,
+      payer.publicKey,
+      FUND_AMOUNT,
+      [],
+      undefined,
+      TOKEN_2022_PROGRAM_ID,
+    );
+  });
+
+  it("make_offer: maker deposits tokenA into the vault", async () => {
+    const offerPda = deriveOfferPda(MAKE_OFFER_ID);
+    const vault = deriveVault(offerPda);
+
+    await program.methods
+      .makeOffer(MAKE_OFFER_ID, OFFER_AMOUNT, ASK_AMOUNT)
+      .accounts({
+        maker: maker.publicKey,
         tokenMintA: mintA,
-        tokenMintB:mintB,
-        makerTokenAccountA: ataA.address,
+        tokenMintB: mintB,
+        makerTokenAccountA: makerAtaA,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
-     }).rpc();
-     console.log(`tx`,tx)
-     const makerBalance = await provider.connection.getTokenAccountBalance(ataA.address);
-console.log("Maker ATA balance:", makerBalance.value.uiAmount);
+      })
+      .signers([maker])
+      .rpc();
 
-const vaultBalance = await provider.connection.getTokenAccountBalance(vault);
-console.log("Vault balance:", vaultBalance.value.uiAmount);
-     
-     
+    const vaultBal = await provider.connection.getTokenAccountBalance(vault);
+    assert.equal(vaultBal.value.amount, OFFER_AMOUNT.toString());
 
+    const makerBal = await provider.connection.getTokenAccountBalance(makerAtaA);
+    assert.equal(
+      makerBal.value.amount,
+      (FUND_AMOUNT - OFFER_AMOUNT.toNumber()).toString(),
+    );
+
+    const offer = await program.account.offer.fetch(offerPda);
+    assert.equal(offer.id.toString(), MAKE_OFFER_ID.toString());
+    assert.equal(offer.maker.toBase58(), maker.publicKey.toBase58());
+    assert.equal(offer.tokenMintA.toBase58(), mintA.toBase58());
+    assert.equal(offer.tokenMintB.toBase58(), mintB.toBase58());
+    assert.equal(offer.offerAmount.toString(), OFFER_AMOUNT.toString());
+    assert.equal(offer.askAmount.toString(), ASK_AMOUNT.toString());
+  });
+
+  it("take_offer: taker pays tokenB, receives tokenA, offer closes", async () => {
+    const offerPda = deriveOfferPda(MAKE_OFFER_ID);
+    const vault = deriveVault(offerPda);
+
+    await program.methods
+      .takeOffer(MAKE_OFFER_ID)
+      .accountsPartial({
+        taker: taker.publicKey,
+        maker: maker.publicKey,
+        tokenMintA: mintA,
+        tokenMintB: mintB,
+        takerAta: takerAtaAKp.publicKey,
+        takerAtaB: takerAtaBKp.publicKey,
+        makerAta: makerAtaKp.publicKey,
+        offer: offerPda,
+        vault,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([taker, takerAtaAKp, takerAtaBKp, makerAtaKp])
+      .rpc();
+
+    const takerABal = await provider.connection.getTokenAccountBalance(
+      takerAtaAKp.publicKey,
+    );
+    assert.equal(takerABal.value.amount, OFFER_AMOUNT.toString());
+
+    const takerBBal = await provider.connection.getTokenAccountBalance(
+      takerAtaBKp.publicKey,
+    );
+    assert.equal(
+      takerBBal.value.amount,
+      (FUND_AMOUNT - ASK_AMOUNT.toNumber()).toString(),
+    );
+
+    const makerAtaBal = await provider.connection.getTokenAccountBalance(
+      makerAtaKp.publicKey,
+    );
+    assert.equal(makerAtaBal.value.amount, ASK_AMOUNT.toString());
+
+    const vaultInfo = await provider.connection.getAccountInfo(vault);
+    assert.isNull(vaultInfo, "vault should be closed after take_offer");
+
+    const offerInfo = await provider.connection.getAccountInfo(offerPda);
+    assert.isNull(offerInfo, "offer PDA should be closed after take_offer");
+  });
+
+  it("refund: maker cancels an offer and recovers tokenA", async () => {
+    const offerPda = deriveOfferPda(REFUND_OFFER_ID);
+    const vault = deriveVault(offerPda);
+
+    await program.methods
+      .makeOffer(REFUND_OFFER_ID, OFFER_AMOUNT, ASK_AMOUNT)
+      .accounts({
+        maker: maker.publicKey,
+        tokenMintA: mintA,
+        tokenMintB: mintB,
+        makerTokenAccountA: makerAtaA,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+      })
+      .signers([maker])
+      .rpc();
+
+    const balBefore = await provider.connection.getTokenAccountBalance(
+      makerAtaA,
+    );
+
+    await program.methods
+      .refund(REFUND_OFFER_ID)
+      .accountsPartial({
+        maker: maker.publicKey,
+        tokenMintA: mintA,
+        makerTokenAccountA: makerAtaA,
+        offer: offerPda,
+        vault,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([maker])
+      .rpc();
+
+    const balAfter = await provider.connection.getTokenAccountBalance(
+      makerAtaA,
+    );
+    assert.equal(
+      (
+        Number(balAfter.value.amount) - Number(balBefore.value.amount)
+      ).toString(),
+      OFFER_AMOUNT.toString(),
+    );
   });
 });

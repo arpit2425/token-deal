@@ -10,4 +10,5 @@ pub struct Offer {
     pub bump: u8,
     pub offer_amount: u64,
     pub ask_amount: u64,
+    pub offer_closed:bool,
 }
